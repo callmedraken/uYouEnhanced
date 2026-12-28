@@ -948,6 +948,35 @@ YTMainAppControlsOverlayView *controlsOverlayView;
             return [NSData data];
         }
     }
+    if (IS_ENABLED(kHideShortsFloatingComments)) {
+        NSData *data = %orig;
+        if (data.length > 0) {
+            static NSData *participationBarMarker = nil;
+            static NSData *suggestedActionMarker = nil;
+            static NSData *shortsCommentsPanelMarker = nil;
+            static NSData *reelActionButtonMarker = nil;
+            static NSData *shortsActionButtonMarker = nil;
+            static dispatch_once_t onceToken;
+            dispatch_once(&onceToken, ^{
+                participationBarMarker = [@"participation_bar." dataUsingEncoding:NSUTF8StringEncoding];
+                suggestedActionMarker = [@"suggested_action" dataUsingEncoding:NSUTF8StringEncoding];
+                shortsCommentsPanelMarker = [@"shorts-comments-panel" dataUsingEncoding:NSUTF8StringEncoding];
+                reelActionButtonMarker = [@"reel_action_button." dataUsingEncoding:NSUTF8StringEncoding];
+                shortsActionButtonMarker = [@"shorts_video_action_button." dataUsingEncoding:NSUTF8StringEncoding];
+            });
+            NSRange fullRange = NSMakeRange(0, data.length);
+            BOOL isParticipationBar = [data rangeOfData:participationBarMarker options:0 range:fullRange].location != NSNotFound;
+            BOOL isFloatingCommentSuggestedAction =
+                [data rangeOfData:suggestedActionMarker options:0 range:fullRange].location != NSNotFound &&
+                [data rangeOfData:shortsCommentsPanelMarker options:0 range:fullRange].location != NSNotFound &&
+                [data rangeOfData:reelActionButtonMarker options:0 range:fullRange].location == NSNotFound &&
+                [data rangeOfData:shortsActionButtonMarker options:0 range:fullRange].location == NSNotFound;
+            if (isParticipationBar || isFloatingCommentSuggestedAction) {
+                return [NSData data];
+            }
+        }
+        return data;
+    }
     return %orig;
 }
 %end
@@ -958,6 +987,60 @@ YTMainAppControlsOverlayView *controlsOverlayView;
     %orig;
     if ((IS_ENABLED(kHideBuySuperThanks)) && ([self.accessibilityIdentifier isEqualToString:@"id.elements.components.suggested_action"])) { 
         self.hidden = YES; 
+    }
+
+    // Hide Floating Comments / Comment Preview on Shorts
+    if (IS_ENABLED(kHideShortsFloatingComments) && self.window) {
+        NSString *iden = self.accessibilityIdentifier;
+        if ([iden isEqualToString:@"id.elements.components.suggested_action"]) {
+            BOOL isShortsContext = NO;
+            @try {
+                id vc = [self valueForKey:@"_viewControllerForAncestor"];
+                if (vc && ([vc isKindOfClass:%c(YTShortsPlayerViewController)] ||
+                           [vc isKindOfClass:%c(YTShortsContentPresenter)] ||
+                           [vc isKindOfClass:%c(YTReelPlayerViewController)])) {
+                    isShortsContext = YES;
+                }
+            } @catch (NSException *e) {}
+            if (isShortsContext) {
+                BOOL isCommentPreview = NO;
+                @try {
+                    id node = [self valueForKey:@"keepalive_node"];
+                    id controller = [node valueForKey:@"nodeController"];
+                    id component = [controller valueForKey:@"owningComponent"];
+                    NSString *compDesc = [component description];
+                    if (compDesc && ([compDesc containsString:@"shorts-comments-panel"] || [compDesc containsString:@"comment"])) {
+                        isCommentPreview = YES;
+                    }
+                } @catch (NSException *e) {}
+                if (!isCommentPreview) {
+                    NSString *label = self.accessibilityLabel;
+                    if (label && [label rangeOfString:@"comment" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                        isCommentPreview = YES;
+                    }
+                }
+                if (isCommentPreview) {
+                    self.hidden = YES;
+                    self.userInteractionEnabled = NO;
+                }
+            }
+        } else if (iden.length == 0) {
+            @try {
+                id vc = [self valueForKey:@"_viewControllerForAncestor"];
+                if (vc && ([vc isKindOfClass:%c(YTShortsPlayerViewController)] ||
+                           [vc isKindOfClass:%c(YTShortsContentPresenter)] ||
+                           [vc isKindOfClass:%c(YTReelPlayerViewController)])) {
+                    id node = [self valueForKey:@"keepalive_node"];
+                    id controller = [node valueForKey:@"nodeController"];
+                    id component = [controller valueForKey:@"owningComponent"];
+                    NSString *compDesc = [component description];
+                    if (compDesc && [compDesc containsString:@"participation_bar.eml"]) {
+                        self.hidden = YES;
+                        self.userInteractionEnabled = NO;
+                    }
+                }
+            } @catch (NSException *e) {}
+        }
     }
 
 // Hide Shorts Buttons when Paused - Clip, Download, Remix, Stats for Nerds
@@ -1031,6 +1114,15 @@ YTMainAppControlsOverlayView *controlsOverlayView;
     if (!IS_ENABLED(kHideSubscriptions)) {
         %orig;
     }
+}
+%end
+
+%hook YTReelWatchRootView
+- (void)setBottomActionBarView:(UIView *)view {
+    if (IS_ENABLED(kHideShortsFloatingComments)) {
+        return;
+    }
+    %orig;
 }
 %end
 

@@ -126,6 +126,7 @@ static NSString *const kHideShortsClipButton = @"hideShortsClipButton_enabled";
 static NSString *const kHideShortsDownloadButton = @"hideShortsDownloadButton_enabled";
 static NSString *const kHideShortsRemixButton = @"hideShortsRemixButton_enabled";
 static NSString *const kHideShortsStatsButton = @"hideShortsStatsButton_enabled";
+static NSString *const kHideShortsFloatingComments = @"hideShortsFloatingComments_enabled";
 // Video player buttons
 static NSString *const kRedSubscribeButton = @"redSubscribeButton_enabled";
 static NSString *const kHideButtonContainers = @"hideButtonContainers_enabled";
